@@ -4,9 +4,9 @@
 
 # Stable
 
-**数据分析 & 数据可视化 Agent**
+**Claude sdk 引擎封装&自定义API 接入&多账号控制网关&办公通用个人Agent**
 
-*从本地 Excel 到可核对、可编辑的 HTML 报告，把一次分析整理成可反复运行的流程。*
+*Claude harness 作为 Agent 执行循环，接入API 即可使用，重点为自定义开发 UI 界面和功能*
 
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows)](https://github.com/LLucas88/Stable/releases/latest)
 [![GitHub Release](https://img.shields.io/github/v/release/LLucas88/Stable?label=Release)](https://github.com/LLucas88/Stable/releases/latest)
