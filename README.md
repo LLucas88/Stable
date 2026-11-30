@@ -13,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-Desktop-47848F?logo=electron)](https://www.electronjs.org/)
 
-[核心功能](#features) · [快速开始](#quick-start) · [案例演示](#demo) · [系统架构](#architecture) · [开发文档](#documentation)
+[核心功能](#features) · [客户端 Tab](#client-tabs) · [快速开始](#quick-start) · [案例演示](#demo) · [系统架构](#architecture) · [开发文档](#documentation)
 
 </div>
 
@@ -49,6 +49,31 @@
 
 本地运行指应用、项目文件与 Agent 执行环境位于 Windows 设备上。在线推理、网页访问和云服务仍需要联网；调用这些服务时，任务所需内容可能发给对应服务。处理敏感文件前，请先检查模型连接与任务权限。
 
+<a name="client-tabs"></a>
+
+## 🧭 客户端 Tab
+
+左侧的「工作」用于发起任务和管理日常产物；「实验室」用于搭建工作流和连接团队设备。进入「仓库」后，还能切换四个资源 Tab。
+
+| 位置 | Tab | 可以做什么 |
+| --- | --- | --- |
+| 工作 | 对话 | 选择项目、添加 Excel 等文件，交给 Agent 分析；查看执行记录和生成的产物。 |
+| 工作 | 定时 | 管理周期性任务，查看每次运行的状态与结果。 |
+| 工作 | 仓库 | 集中管理数据、报告、Skills 和知识文档，见下表。 |
+| 工作 | 技能市场 | 浏览和安装已有 Skill，用到自己的任务里。 |
+| 工作 | 模板库 | 挑选和预览模板，带上需求开始新任务。 |
+| 实验室 | 工作流 | 在画布上连接数据、脚本、知识和 AI 节点，运行流程并打开结果文件。 |
+| 实验室 | Team | 在局域网创建 Team 或用邀请码加入，查看设备状态和成员角色。 |
+
+| 仓库 Tab | 可以做什么 |
+| --- | --- |
+| 数据 | 导入文档和表格供检索，也可管理采集、清洗脚本和加工口径。 |
+| 报告 | 导入、编辑或导出 HTML 报告，集中管理可复用的报告工程。 |
+| Skills | 查看和管理已安装的技能；在对话中选择需要的分析规则和步骤。 |
+| 知识库 | 导入、搜索和预览本地 Markdown 文档，集中管理业务说明与参考资料。 |
+
+例如：先在「对话」里上传周报 Excel，生成后打开 HTML 核对；需要继续编辑的报告可以导入「仓库 → 报告」，相同口径每周跑一次则交给「定时」。
+
 <a name="quick-start"></a>
 
 ## 🚀 快速开始
@@ -69,21 +94,25 @@
 
 <a name="architecture"></a>
 
-## 🏗️ 系统架构
+## 🏗️ 系统与 SDK 架构
 
 ```text
-React + TypeScript                      对话、项目、预览、工作流
-         │ Electron IPC
-Electron 主进程                         会话调度、权限审批、定时任务
-         ├── SQLite + 项目工作区         会话状态和本地文件
-         └── Claude Agent SDK            Agent 执行循环
-               ├── 文件 / Excel / 浏览器等工具
-               └── 模型适配层 → 已配置的推理服务
+React + TypeScript：对话 / 仓库 / 工作流 / 结果预览
+  │ Electron IPC：发送任务，接收输出和工具状态
+Electron 主进程：任务调度、权限审批、定时运行
+  ├─ SQLite + 项目工作区：会话记录和本地文件
+  └─ Stable 执行适配层 → Claude Agent SDK
+       ├─ 原生工具 + Stable MCP 工具 → 在任务权限内读取文件、执行命令、操作浏览器等
+       └─ 本机模型桥接 → 按设置转发到 ChatGPT 订阅、Stable Cloud 或配置的模型服务
 ```
 
-- **桌面层**负责接收任务、呈现执行过程，并把产物打开给人检查。
-- **执行层**负责模型交互和工具调用；Stable 对工具应用当前任务的权限。
-- **模型服务**与执行框架是两层。使用 Claude Agent SDK 不等于只能使用 Claude 模型，具体模型和工具能力取决于连接方式及账号。
+| 层级 | 职责 |
+| --- | --- |
+| **Claude Agent SDK：执行引擎** | 负责 Agent 的多轮执行循环：向模型请求下一步、调度工具、把工具结果交给模型继续处理。支持流式输出、恢复会话和上下文压缩。 |
+| **Stable：桌面应用与工具权限** | 设置项目目录，接入文件、命令和浏览器等工具，按任务权限拦截或请求审批，并把运行记录和报告文件交还给用户。MCP 是 Stable 向执行引擎提供扩展工具的接口。 |
+| **模型连接：负责推理** | 本机桥接把 SDK 的模型请求转成所选服务的协议。例如选择 ChatGPT 订阅时，模型请求走 OpenAI Responses；工具执行和权限仍由 Stable 在本机处理。 |
+
+**Claude Agent SDK 与 Codex 的区别。** 当前桌面版的主执行引擎是 **Claude Agent SDK**。设置里的「数据导入 → Codex」用于导入已有的本地会话，不会把当前任务切换到 Codex SDK。选择 ChatGPT 模型也只更换推理服务，不更换执行引擎。
 
 <a name="documentation"></a>
 
