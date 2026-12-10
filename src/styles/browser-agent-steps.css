@@ -1,10 +1,13 @@
 /* Model browser actions in the shared browser panel (BrowserPanel). */
-/* Live step: shown inside the existing "model is operating" notice, so it adds no height. */
-.browser-agent-live { display:flex; align-items:center; gap:10px; }
-.browser-agent-live > span { display:flex; align-items:center; gap:6px; flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.browser-agent-live > span > svg { flex:none; }
-.browser-agent-live em { margin-left:4px; font-style:normal; opacity:.7; overflow:hidden; text-overflow:ellipsis; }
-.browser-agent-live > button { flex:none; margin-left:auto; }
+/* Nothing is drawn between the toolbar and the page: state lives in toolbar buttons. */
+.browser-sr-only { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.browser-status-toggle { position:relative; }
+.browser-status-toggle[data-live] svg { color:var(--color-accent); }
+.browser-status-toggle[data-attention]::after { content:''; position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:50%; background:var(--color-error); box-shadow:0 0 0 2px var(--color-paper); }
+.browser-control-toggle[aria-pressed="true"] { color:var(--color-accent); }
+.browser-status > p { margin:0 0 12px !important; }
+.browser-status .browser-notice, .browser-status .browser-feedback, .browser-status [role="alert"] { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:8px; }
+.browser-status h3 { margin:18px 0 4px; font-size:13px; font-weight:600; color:var(--color-muted); }
 /* Full log: its own panel section, opened from the address bar. */
 .browser-agent-steps { margin:0; padding:0; list-style:none; font-size:13px; color:var(--color-ink-2); }
 .browser-agent-steps li { display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:start; gap:10px; padding:10px 0; border-bottom:1px solid var(--color-rule-2); }
