@@ -1,0 +1,26 @@
+/* Live record of the model's browser actions (BrowserPanel). */
+.browser-agent-steps { flex:none; margin:6px 12px 8px; border:1px solid var(--color-rule-2); border-radius:10px; background:var(--color-paper-2); font-size:12.5px; color:var(--color-ink-2); }
+.browser-agent-steps[data-live] { border-color:color-mix(in srgb, var(--color-accent) 55%, transparent); }
+.browser-agent-steps > summary { display:flex; align-items:center; gap:8px; min-height:32px; padding:4px 10px; cursor:pointer; list-style:none; user-select:none; }
+.browser-agent-steps > summary::-webkit-details-marker { display:none; }
+.browser-agent-steps > summary > svg { flex:none; color:var(--color-accent); }
+.browser-agent-steps-current { display:flex; align-items:center; gap:6px; flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--color-ink); }
+.browser-agent-steps-current svg, .browser-agent-steps li > svg { flex:none; }
+.browser-agent-steps em { margin-left:6px; font-style:normal; color:var(--color-muted); overflow:hidden; text-overflow:ellipsis; }
+.browser-agent-steps-count { flex:none; color:var(--color-muted); }
+.browser-agent-steps > summary::after { content:''; flex:none; width:6px; height:6px; border-right:1.5px solid var(--color-muted); border-bottom:1.5px solid var(--color-muted); transform:rotate(45deg); margin:-3px 2px 0 0; transition:transform .15s ease; }
+.browser-agent-steps[open] > summary::after { transform:rotate(-135deg); margin-top:3px; }
+.browser-agent-steps ol { max-height:min(220px, 32vh); margin:0; padding:4px 0 6px; overflow:auto; list-style:none; border-top:1px solid var(--color-rule-2); }
+.browser-agent-steps li { display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:start; gap:8px; padding:5px 10px; }
+.browser-agent-steps li > svg { margin-top:2px; }
+.browser-agent-steps li span { display:flex; flex-direction:column; min-width:0; }
+.browser-agent-steps li strong { font-weight:500; color:var(--color-ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.browser-agent-steps li em { margin:0; white-space:nowrap; }
+.browser-agent-steps li small { color:var(--color-error); overflow-wrap:anywhere; }
+.browser-agent-steps time { color:var(--color-muted); font-variant-numeric:tabular-nums; }
+.browser-agent-steps [data-status="running"] > svg { color:var(--color-accent); }
+.browser-agent-steps [data-status="done"] > svg { color:var(--color-success); }
+.browser-agent-steps [data-status="failed"] > svg { color:var(--color-error); }
+/* The page itself is a native view drawn over this box, so mark the edge outside it. */
+.shared-browser .browser-viewport[data-agent] { overflow:visible; outline:2px solid var(--color-accent); outline-offset:0; box-shadow:0 0 0 5px color-mix(in srgb, var(--color-accent) 22%, transparent); }
+@media (prefers-reduced-motion:reduce) { .browser-agent-steps > summary::after { transition:none; } }

@@ -7,6 +7,7 @@ const {BrowserDownloads}=require('./browser-downloads.cjs')
 const {redact}=require('./approval-ledger.cjs')
 const {createPublicResourcePolicy}=require('./browser-resource-policy.cjs')
 const {previewNetworkScope,allowsPreviewRequest}=require('./browser-network-policy.cjs')
+const {agentIndicator,stepText,stepDetail,pushStep,POINTER_ACTIONS,MAX_STEPS}=require('./browser-agent-trace.cjs')
 function durableURL(value){try{const u=new URL(value);if(/code|token|ticket|session|oauth|auth|state|password/i.test(u.search))return u.origin+u.pathname;u.hash='';return u.href}catch{return 'about:blank'}}
 function extraAction(action,ref,value){
   const element=ref?globalThis.__stableElements?.get(ref):null
@@ -82,11 +83,11 @@ class BrowserSessionService {
   }
   async restore(id){for(const saved of this.saved.filter(t=>t.conversationId===id&&!this.tabs.has(t.id))){const tab=await this.create(id,'about:blank',false,saved.id);tab.url=saved.url;tab.title=saved.title;tab.state='suspended';tab.error='恢复的标签页，点击重新加载后继续。'}return this.snapshot(id)}
   get(id,tabId){const tab=this.tabs.get(tabId||this.active.get(id));if(!tab||tab.conversationId!==id||tab.state==='closed')throw Error('标签页不属于此对话或已经关闭。');return tab}
-  snapshot(id){return {tabs:[...this.tabs.values()].filter(t=>t.conversationId===id).map(t=>({id:t.id,conversationId:id,url:t.state==='suspended'?t.url:(t.view.webContents.getURL()||t.url),title:t.title,epoch:t.epoch,state:t.state,error:t.error,blockedURL:t.blockedURL,loading:t.view.webContents.isLoading(),canGoBack:t.view.webContents.navigationHistory.canGoBack(),canGoForward:t.view.webContents.navigationHistory.canGoForward(),diagnostics:t.diagnostics,blockedSites:[...t.blockedSites].filter(origin=>!this.sites(id).includes(origin))})),activeTabId:this.active.get(id),downloads:this.downloads.list(id)}}
+  snapshot(id){return {tabs:[...this.tabs.values()].filter(t=>t.conversationId===id).map(t=>({id:t.id,conversationId:id,url:t.state==='suspended'?t.url:(t.view.webContents.getURL()||t.url),title:t.title,epoch:t.epoch,state:t.state,error:t.error,blockedURL:t.blockedURL,loading:t.view.webContents.isLoading(),canGoBack:t.view.webContents.navigationHistory.canGoBack(),canGoForward:t.view.webContents.navigationHistory.canGoForward(),diagnostics:t.diagnostics,steps:(t.steps||[]).slice(-MAX_STEPS),blockedSites:[...t.blockedSites].filter(origin=>!this.sites(id).includes(origin))})),activeTabId:this.active.get(id),downloads:this.downloads.list(id)}}
   hide(){if(this.shown){try{this.getWindow()?.contentView.removeChildView(this.shown.view)}catch{};setChildViewVisible(this.getWindow(),this.shown.view,false);this.shown=null}}
   show(id,tabId,bounds){const tab=this.get(id,tabId);this.hide();const win=this.getWindow();if(!win)return;this.active.set(id,tab.id);win.contentView.addChildView(tab.view);tab.view.setBounds(bounds);setChildViewVisible(win,tab.view,true);this.shown=tab;this.emit()}
   close(id,tabId){const tab=this.get(id,tabId);if(this.shown===tab)this.hide();tab.state='closed';tab.view.webContents.close();this.tabs.delete(tab.id);this.saved=this.saved.filter(t=>t.id!==tab.id);this.active.set(id,[...this.tabs.values()].find(t=>t.conversationId===id)?.id);this.persist();this.emit()}
-  control(id,tabId,user){const tab=this.get(id,tabId);tab.state=user?'user_controlled':'idle';tab.epoch++;this.emit();return this.snapshot(id)}
+  control(id,tabId,user){const tab=this.get(id,tabId);if(user)void this.clearIndicator(tab);tab.state=user?'user_controlled':'idle';tab.epoch++;this.emit();return this.snapshot(id)}
   async navigate(id,tabId,action,url){const tab=this.get(id,tabId);if(tab.state==='agent_controlled')throw Error('请先接管页面再导航。');const wc=tab.view.webContents;tab.error='';
     // Explicit user navigation is separate from model tool permissions.
     tab.offlinePreviewScope=undefined
@@ -110,7 +111,7 @@ class BrowserSessionService {
   async evaluate(tab,args,operation){
     const frameId=args.frameId||'main',prefix=`${tab.id}.${tab.epoch}.${frameId}`
     if(args.ref&&!args.ref.startsWith(prefix+':'))throw Error('ref 所属页面或导航版本已失效，请重新读取。')
-    const source=['read','read-compact','audit','click','fill','select'].includes(operation)?pageAction:extraAction
+    const source=['indicate','clear'].includes(operation)?agentIndicator:['read','read-compact','audit','click','fill','select'].includes(operation)?pageAction:extraAction
     const call=`(${source.toString()})(${JSON.stringify(operation)},${JSON.stringify(args.ref||'')},${JSON.stringify(args.value||'')},${JSON.stringify(prefix+':'+randomUUID())})`
     const code=`(()=>{try{return {ok:true,value:${call}}}catch(error){return {ok:false,error:String(error.message||error)}}})()`
     const unwrap=result=>{if(!result?.ok)throw Error(result?.error||'页面没有返回有效结果');return result.value}
@@ -124,6 +125,17 @@ class BrowserSessionService {
     const result=await wc.debugger.sendCommand('Runtime.evaluate',{expression:code,contextId:world.executionContextId,returnByValue:true,awaitPromise:true})
     if(result.exceptionDetails)throw Error('frame 操作失败，请重新读取。');return unwrap(result.result.value)
   }
+  // Show the user where the model is about to act and record a readable step.
+  async trace(tab,args,step){
+    if(args.frameId&&args.frameId!=='main')return
+    const draw=this.shown===tab&&POINTER_ACTIONS.has(args.action)
+    if(!draw&&!args.ref)return
+    let info={}
+    try{info=await this.evaluate(tab,{...args,value:JSON.stringify({draw,kind:args.action,text:stepText(args.action,'')})},'indicate')||{}}catch{return}
+    if(step){step.text=stepText(args.action,info.label);step.detail=stepDetail(args,info.sensitive);this.emit()}
+    if(draw)await new Promise(resolve=>setTimeout(resolve,420))
+  }
+  async clearIndicator(tab){try{if(!tab.view.webContents.isDestroyed())await tab.view.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:`(${agentIndicator.toString()})('clear','','')`}])}catch{}}
   async inputPoint(tab,args,action){
     const point=await this.evaluate(tab,args,action)
     if(!args.frameId||args.frameId==='main')return point
@@ -141,6 +153,7 @@ class BrowserSessionService {
   }
   async run(tab,args,signal,runId,policy={}){signal?.throwIfAborted();if(['user_controlled','suspended','closed'].includes(tab.state))throw Error('页面已由用户接管或暂停；请等待用户交还后重新读取。');
     if(args.action!=='close')tab.offlinePreviewScope=policy.networkAccess===false?previewNetworkScope(args.action==='open'?args.url:(tab.view.webContents.getURL()||tab.url),policy.workspace,tab.offlinePreviewScope):undefined
+    const step=['frames','history','diagnostics'].includes(args.action)?null:pushStep(tab,{id:randomUUID(),runId,action:args.action,text:stepText(args.action,''),detail:stepDetail(args,false),status:'running',at:Date.now()})
     tab.state='agent_controlled';tab.runId=runId;this.emit();const epoch=tab.epoch
     const assert=()=>{signal?.throwIfAborted();if(tab.state!=='agent_controlled')throw Error('页面控制权已改变，操作终止。')}
     let captureWindow,restoreBounds
@@ -162,6 +175,9 @@ class BrowserSessionService {
           await new Promise(resolve=>setTimeout(resolve,250));assert()
         }
       }
+      if(POINTER_ACTIONS.has(args.action)||args.ref)await this.trace(tab,args,step)
+      else if(['screenshot','audit'].includes(args.action))await this.clearIndicator(tab)
+      assert()
       if(args.action==='open'){
         tab.blockedURL='';tab.error=''
         this.permit(tab.conversationId,args.url)
@@ -211,7 +227,8 @@ class BrowserSessionService {
       else if(['click','fill','select','scroll','locate'].includes(args.action)){const result=await this.evaluate(tab,args,args.action);assert();if(args.action==='locate')return {refs:result};if(['click','select'].includes(args.action)){await new Promise(r=>setTimeout(r,150));while(tab.view.webContents.isLoading()){assert();await new Promise(r=>setTimeout(r,50))}}}
       else if(!['read','resize'].includes(args.action))throw Error('不支持的浏览器动作。')
       assert();const compact=args.detail==='compact'||(args.detail!=='full'&&!['open','read'].includes(args.action));const value=await this.evaluate(tab,{...args,ref:undefined},compact?'read-compact':'read');assert();return {tabId:tab.id,epoch:tab.epoch,documentEpoch:tab.documentEpoch,...value,diagnosticsEnabled:tab.diagnostics}
-    }finally{if(restoreBounds&&!tab.view.webContents.isDestroyed())tab.view.setBounds(restoreBounds);if(captureWindow){if(captureWindow.contentView.children.includes(tab.view))captureWindow.contentView.removeChildView(tab.view);captureWindow.destroy()}if(tab.state==='agent_controlled')tab.state='idle';this.persist();this.emit()}
+    }catch(error){if(step){step.status='failed';step.error=String(error?.message||error).slice(0,200)}throw error}
+    finally{if(step?.status==='running')step.status='done';if(restoreBounds&&!tab.view.webContents.isDestroyed())tab.view.setBounds(restoreBounds);if(captureWindow){if(captureWindow.contentView.children.includes(tab.view))captureWindow.contentView.removeChildView(tab.view);captureWindow.destroy()}if(tab.state==='agent_controlled')tab.state='idle';this.persist();this.emit()}
   }
   recordHistory(tab){if(tab.state==='user_controlled')return;const url=durableURL(tab.url);if(url==='about:blank')return;const history=this.store.getSetting('browser-history-v2')||[];if(history[0]?.url===url&&history[0]?.tabId===tab.id)return;this.store.setSetting('browser-history-v2',[{id:randomUUID(),tabId:tab.id,conversationId:tab.conversationId,url,title:tab.title,time:new Date().toISOString()},...history].slice(0,2000))}
   history(id){return(this.store.getSetting('browser-history-v2')||[]).filter(item=>!id||item.conversationId===id)}
